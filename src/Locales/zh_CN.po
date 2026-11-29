@@ -33,7 +33,7 @@ msgid "Override colours for SKIN NAME GOES HERE"
 msgstr "覆盖皮肤的连击颜色"
 
 msgid "Reset override"
-msgstr "高级选项"
+msgstr "重置覆盖"
 
 msgid "Reset combo colours"
 msgstr "重置连击颜色"
@@ -732,7 +732,7 @@ msgid "Selection arrow"
 msgstr "选择箭头"
 
 msgid "In-game"
-msgstr "游戏内音效"
+msgstr "游戏内"
 
 msgid "Health bar"
 msgstr "血条"
@@ -984,7 +984,7 @@ msgid "Follow points"
 msgstr "引导线"
 
 msgid "Combo burst"
-msgstr "连击爆发音效"
+msgstr "连击爆发"
 
 msgid "Pippidon"
 msgstr "Pippidon（吉祥物）"
