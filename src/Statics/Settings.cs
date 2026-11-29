@@ -10,9 +10,11 @@ using System.Text;
 
 public static partial class Settings
 {
-    public const string VERSION = "v3.4";
+    public const string VERSION = "v3.4-zh";
 
     public const string GITHUB_REPO_PATH = "rednir/OsuSkinMixer";
+
+    public const string RELEASE_REPO_PATH = "Rurimero/OsuSkinMixer-zh";
 
     public static event Action<Exception> ExceptionPushed;
 
@@ -144,7 +146,7 @@ public static partial class Settings
 
     public static async Task<GithubRelease> GetLatestReleaseOrNullAsync()
     {
-        await using Stream stream = await _httpClient.GetStreamAsync($"https://api.github.com/repos/{GITHUB_REPO_PATH}/releases/latest");
+        await using Stream stream = await _httpClient.GetStreamAsync($"https://api.github.com/repos/{RELEASE_REPO_PATH}/releases/latest");
         GithubRelease release = await JsonSerializer.DeserializeAsync<GithubRelease>(stream);
         Log($"Got latest release: {release.TagName}");
 
@@ -164,7 +166,7 @@ public static partial class Settings
 
         Log($"Downloading installer for {release.TagName}");
 
-        GithubAsset githubAsset = release.Assets.Find(a => a.Name == "osu-skin-mixer-setup.exe");
+        GithubAsset githubAsset = release.Assets.Find(a => a.Name.EndsWith("-setup.exe", StringComparison.OrdinalIgnoreCase));
 
         if (githubAsset == null)
         {

@@ -1,0 +1,132 @@
+name: Build and Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag name'
+        required: false
+        default: 'v3.4-zh'
+
+permissions:
+  contents: write
+
+jobs:
+  build-release:
+    runs-on: windows-latest
+    env:
+      GODOT_VERSION: 4.7.2-stable
+      GODOT_TEMPLATE_DIR: 4.7.2.stable.mono
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Cache Godot Editor and Export Templates
+        id: godot-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ runner.temp }}/godot
+            ${{ env.APPDATA }}/Godot/export_templates/${{ env.GODOT_TEMPLATE_DIR }}
+          key: godot-mono-${{ env.GODOT_VERSION }}-win64
+
+      - name: Download Godot 4.7.2 (.NET) and Export Templates
+        if: steps.godot-cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $godotDir = "${{ runner.temp }}\godot"
+          $tplDir = "$env:APPDATA\Godot\export_templates\${{ env.GODOT_TEMPLATE_DIR }}"
+          New-Item -ItemType Directory -Path $godotDir, $tplDir -Force | Out-Null
+
+          $editorZip = "${{ runner.temp }}\godot_editor.zip"
+          curl.exe -L --fail --retry 3 -o $editorZip "https://github.com/godotengine/godot/releases/download/${{ env.GODOT_VERSION }}/Godot_v${{ env.GODOT_VERSION }}_mono_win64.zip"
+          7z x $editorZip "-o$godotDir" -y | Out-Null
+
+          $tpzPath = "${{ runner.temp }}\export_templates.tpz"
+          curl.exe -L --fail --retry 3 -o $tpzPath "https://github.com/godotengine/godot/releases/download/${{ env.GODOT_VERSION }}/Godot_v${{ env.GODOT_VERSION }}_mono_export_templates.tpz"
+          $tplTmp = "${{ runner.temp }}\tpl_extract"
+          7z x $tpzPath "-o$tplTmp" -y | Out-Null
+          Copy-Item -Path "$tplTmp\templates\*" -Destination $tplDir -Recurse -Force
+
+      - name: Import Godot project and restore NuGet
+        shell: pwsh
+        run: |
+          $godotConsole = "${{ runner.temp }}\godot\Godot_v${{ env.GODOT_VERSION }}_mono_win64\Godot_v${{ env.GODOT_VERSION }}_mono_win64_console.exe"
+          dotnet restore OsuSkinMixer.sln
+          & $godotConsole --headless --editor --quit
+
+      - name: Export Windows x64 Portable
+        shell: pwsh
+        run: |
+          $godotConsole = "${{ runner.temp }}\godot\Godot_v${{ env.GODOT_VERSION }}_mono_win64\Godot_v${{ env.GODOT_VERSION }}_mono_win64_console.exe"
+          New-Item -ItemType Directory -Path "dist\win64", "artifacts" -Force | Out-Null
+          & $godotConsole --headless --export-release "Windows Desktop" "$PWD\dist\win64\osu! skin mixer.exe"
+          if (-not (Test-Path "dist\win64\osu! skin mixer.exe")) { throw "Windows export failed" }
+          Get-ChildItem "dist\win64" -Filter "*.pdb" -Recurse | Remove-Item -Force
+          7z a -tzip -mx=9 "artifacts\OsuSkinMixer-v3.4-zh-portable-x86_64.zip" ".\dist\win64\*" | Out-Null
+
+      - name: Build Windows Installer (Inno Setup)
+        shell: pwsh
+        run: |
+          $islUrl = "https://raw.githubusercontent.com/jrsoftware/issrc/main/Files/Languages/Unofficial/ChineseSimplified.isl"
+          $islBytes = (Invoke-WebRequest -Uri $islUrl -UseBasicParsing).Content
+          $utf8Bom = New-Object System.Text.UTF8Encoding($true)
+          $islText = [System.Text.Encoding]::UTF8.GetString($islBytes).TrimStart([char]0xFEFF)
+          [System.IO.File]::WriteAllText("$PWD\build\ChineseSimplified.isl", $islText, $utf8Bom)
+
+          New-Item -ItemType File -Path "dist\auto-update" -Force | Out-Null
+          iscc "build\installer.iss"
+          if (-not (Test-Path "artifacts\osu-skin-mixer-v3.4-zh-setup.exe")) { throw "Installer build failed" }
+
+      - name: Export Linux x64
+        shell: pwsh
+        run: |
+          $godotConsole = "${{ runner.temp }}\godot\Godot_v${{ env.GODOT_VERSION }}_mono_win64\Godot_v${{ env.GODOT_VERSION }}_mono_win64_console.exe"
+          New-Item -ItemType Directory -Path "dist\linux64" -Force | Out-Null
+          & $godotConsole --headless --export-release "Linux" "$PWD\dist\linux64\osu-skin-mixer.x86_64"
+          if (-not (Test-Path "dist\linux64\osu-skin-mixer.x86_64")) { throw "Linux export failed" }
+          Get-ChildItem "dist\linux64" -Filter "*.pdb" -Recurse | Remove-Item -Force
+          7z a -tzip -mx=9 "artifacts\OsuSkinMixer-v3.4-zh-linux-x86_64.zip" ".\dist\linux64\*" | Out-Null
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-packages
+          path: artifacts/*
+
+      - name: Create or update GitHub Release
+        if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $tag = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME } else { "${{ github.event.inputs.tag }}" }
+          if (-not $tag) { $tag = "v3.4-zh" }
+          $notes = @"
+          ## osu! skin mixer v3.4 简体中文汉化版
+
+          基于上游 [rednir/OsuSkinMixer v3.4](https://github.com/rednir/OsuSkinMixer/releases/tag/v3.4) 构建，采用 Godot 4 原生本地化架构重构：
+          - **全量简体中文化**：涵盖主界面、皮肤混搭/魔改/管理、全部皮肤元素与 `[skin.ini]` 配置项、操作记录与弹窗提示。
+          - **自动识别系统语言**：中文系统首次启动自动使用简体中文，英文及其他环境默认使用英文。
+          - **设置页即时切换**：支持在 **设置 → 语言** 中随时切换 `跟随系统` / `简体中文` / `English`，立即生效并持久化保存。
+
+          ### 下载选择
+          - **Windows 64位绿色便携版** (`OsuSkinMixer-v3.4-zh-portable-x86_64.zip`)：免安装，解压即用。
+          - **Windows 安装向导版** (`osu-skin-mixer-v3.4-zh-setup.exe`)：中文安装向导，支持桌面快捷方式与自动更新。
+          - **Linux 64位版** (`OsuSkinMixer-v3.4-zh-linux-x86_64.zip`)：解压后赋予 `osu-skin-mixer.x86_64` 可执行权限即可运行。
+          "@
+          $exists = gh release view $tag 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag artifacts/* --clobber
+          } else {
+            gh release create $tag artifacts/* --title "v3.4 简体中文汉化版" --notes $notes
+          }

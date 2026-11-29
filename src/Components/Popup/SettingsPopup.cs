@@ -153,7 +153,7 @@ public partial class SettingsPopup : Popup
     {
         if (!File.Exists(Settings.AutoUpdateInstallerPath))
         {
-            OS.ShellOpen($"https://github.com/{Settings.GITHUB_REPO_PATH}/releases/latest");
+            OS.ShellOpen($"https://github.com/{Settings.RELEASE_REPO_PATH}/releases/latest");
             return;
         }
 
