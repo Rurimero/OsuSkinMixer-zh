@@ -77,15 +77,6 @@ jobs:
       - name: Build Windows Installer (Inno Setup)
         shell: pwsh
         run: |
-          $innoDir = Split-Path (Get-Command iscc).Source
-          $zhIsl = Get-ChildItem -Path $innoDir -Recurse -Filter "ChineseSimplified.isl" -ErrorAction SilentlyContinue | Select-Object -First 1
-          if ($zhIsl) {
-            Copy-Item $zhIsl.FullName "$PWD\build\ChineseSimplified.isl" -Force
-          } else {
-            $defIsl = Get-ChildItem -Path $innoDir -Recurse -Filter "Default.isl" | Select-Object -First 1
-            Copy-Item $defIsl.FullName "$PWD\build\ChineseSimplified.isl" -Force
-          }
-
           New-Item -ItemType File -Path "dist\auto-update" -Force | Out-Null
           iscc "build\installer.iss"
           if (-not (Test-Path "artifacts\osu-skin-mixer-v3.4-zh-setup.exe")) { throw "Installer build failed" }
