@@ -77,11 +77,14 @@ jobs:
       - name: Build Windows Installer (Inno Setup)
         shell: pwsh
         run: |
-          $islUrl = "https://raw.githubusercontent.com/jrsoftware/issrc/main/Files/Languages/Unofficial/ChineseSimplified.isl"
-          $islBytes = (Invoke-WebRequest -Uri $islUrl -UseBasicParsing).Content
-          $utf8Bom = New-Object System.Text.UTF8Encoding($true)
-          $islText = [System.Text.Encoding]::UTF8.GetString($islBytes).TrimStart([char]0xFEFF)
-          [System.IO.File]::WriteAllText("$PWD\build\ChineseSimplified.isl", $islText, $utf8Bom)
+          $innoDir = Split-Path (Get-Command iscc).Source
+          $zhIsl = Get-ChildItem -Path $innoDir -Recurse -Filter "ChineseSimplified.isl" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($zhIsl) {
+            Copy-Item $zhIsl.FullName "$PWD\build\ChineseSimplified.isl" -Force
+          } else {
+            $defIsl = Get-ChildItem -Path $innoDir -Recurse -Filter "Default.isl" | Select-Object -First 1
+            Copy-Item $defIsl.FullName "$PWD\build\ChineseSimplified.isl" -Force
+          }
 
           New-Item -ItemType File -Path "dist\auto-update" -Force | Out-Null
           iscc "build\installer.iss"
